@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>ICE ALARM - Lista de Lecturas</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    @keyframes alert-blink {
+      0%, 100% { transform: translateX(0); background-color: #ffe5e5; }
+      25% { transform: translateX(-2px); }
+      50% { transform: translateX(2px); background-color: #ffcccc; }
+      75% { transform: translateX(-2px); }
+    }
+
+    body {
+      font-family: Arial, sans-serif;
+      background: #e4f0f7;
+      color: #0e1e3a;
+      margin: 0;
+      padding: 20px;
+    }
+
+    h1 {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      background-color: #387dac;
+      color: white;
+      padding: 12px 20px;
+      border-radius: 10px;
+      margin-bottom: 20px;
+    }
+
+    #main {
+      display: flex;
+      flex-direction: row;
+      gap: 20px;
+    }
+
+    #readingsList {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .registro {
+      background: white;
+      border-left: 6px solid #387dac;
+      padding: 12px 16px;
+      border-radius: 8px;
+      box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+      transition: all 0.3s ease;
+    }
+
+    .registro strong {
+      font-size: 1rem;
+      color: #387dac;
+    }
+
+    .valor {
+      font-weight: bold;
+      color: #0e1e3a;
+    }
+
+    .fuera-rango {
+      color: red;
+      font-weight: bold;
+    }
+
+    .registro.alerta {
+      background-color: #ffe5e5;
+      border-left: 6px solid #cc0000;
+      box-shadow: 0 0 8px rgba(255, 0, 0, 0.3);
+      animation: alert-blink 1.5s ease-in-out 3;
+    }
+
+    .registro.alerta strong {
+      color: #cc0000;
+    }
+
+    .registro.alerta .valor {
+      color: #cc0000;
+    }
+
+    #map {
+      flex: 1;
+      height: 600px;
+      border-radius: 10px;
+      box-shadow: 0 0 6px rgba(0,0,0,0.2);
+    }
+
+    img {
+      height: 50px;
+    }
+  </style>
+</head>
+<body>
+
+  <h1>
+    <img src="logo.png" alt="Logo ICE ALARM" />
+    <span>ICE ALARM - Lista de Lecturas</span>
+  </h1>
+
+  <div id="main">
+    <div id="readingsList"></div>
+    <div id="map"></div>
+  </div>
+
+  <!-- Scripts -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/9.22.1/firebase-app.js";
+    import {
+      getFirestore,
+      collection,
+      onSnapshot
+    } from "https://www.gstatic.com/firebasejs/9.22.1/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyCzubHbtULggK97a-Wy0QTsLmooZl-JH_o",
+      authDomain: "icealarm-1290a.firebaseapp.com",
+      projectId: "icealarm-1290a"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+    const container = document.getElementById("readingsList");
+
+    // Inicializar mapa
+    const map = L.map('map').setView([0, 0], 2);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '© OpenStreetMap',
+      maxZoom: 18
+    }).addTo(map);
+
+    const ref = collection(db, "cadenaFrio");
+
+    
+
+    onSnapshot(ref, snapshot => {
+      const docs = snapshot.docs.map(doc => {
+        const data = doc.data();
+        const timestamp = (typeof data.timestamp === "string")
+          ? new Date(data.timestamp)
+          : data.timestamp?.toDate?.() || new Date(0);
+        return {
+          id: doc.id,
+          ...data,
+          timestamp
+        };
+      });
+
+      docs.sort((a, b) => b.timestamp - a.timestamp);
+      container.innerHTML = "";
+
+      docs.forEach(data => {
+        const isOutOfRange = data.valor < 2 || data.valor > 6;
+        const tempClass = isOutOfRange ? "fuera-rango" : "valor";
+
+        const item = document.createElement("div");
+        item.className = "registro";
+        if (data.tipo === "alerta") item.classList.add("alerta");
+
+        item.innerHTML = `
+          <strong>${data.timestamp.toLocaleString()}</strong><br>
+          Tipo: ${data.tipo} — Valor: <span class="${tempClass}">${data.valor}°C</span><br>
+          Ubicación: (${data.lat}, ${data.lng})
+        `;
+        container.appendChild(item);
+
+        // Añadir marcador al mapa
+        if (data.lat && data.lng) {
+          const popup = `
+            <strong>${data.tipo}</strong><br>
+            ${data.valor}°C<br>
+            ${data.timestamp.toLocaleString()}
+          `;
+          L.marker([data.lat, data.lng]).addTo(map).bindPopup(popup);
+        }
+      });
+    });
+  </script>
+</body>
+</html>
